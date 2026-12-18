@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>SSL คนขับ</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light only;--navy:#0B1A52;--line:#06C755;--bg:#fff;--grey:#eef0f6}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Kanit',sans-serif;font-size:20px;line-height:1.5;background:#fff;color:#111}
+header{background:var(--navy);color:#fff;padding:12px 16px;font-weight:600;font-size:22px;display:flex;align-items:center;gap:10px}
+header img{height:36px}
+main{padding:16px;max-width:900px;margin:0 auto}
+h1{font-size:26px;margin:8px 0 12px;color:var(--navy)}
+button{font-family:inherit;font-size:22px;font-weight:600;min-height:56px;padding:10px 20px;border-radius:12px;border:0;background:var(--navy);color:#fff;width:100%;margin:8px 0;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:3px solid var(--navy)}
+a.btn{display:block;box-sizing:border-box;text-align:center;text-decoration:none;font-size:22px;font-weight:600;min-height:56px;line-height:36px;padding:10px 20px;border-radius:12px;color:#fff;background:var(--navy);width:100%;margin:8px 0}
+button.line,a.btn.line{background:var(--line)}
+button:disabled{opacity:.5}
+input{font-family:inherit;font-size:22px;min-height:56px;width:100%;padding:8px 12px;border:2px solid #99a;border-radius:10px;background:#fff;color:#111}
+input.err{border-color:#d00;border-width:3px}
+.errmsg{color:#d00;font-size:20px;min-height:0}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}.unit{min-width:56px}
+label{display:block;font-weight:500;margin-top:12px}
+.card{background:var(--grey);border-radius:12px;padding:12px 14px;margin:10px 0}
+.card .id{font-size:24px;font-weight:600;color:var(--navy)}
+.tag{display:inline-block;padding:2px 12px;border-radius:20px;color:#fff;font-size:20px}
+.tag.no{background:#e67700}.tag.yes{background:#1a8a3a}
+.warn{background:#fff3b0;border-radius:10px;padding:10px 14px;margin:8px 0}
+.msg{background:#ffe3e3;border-radius:10px;padding:10px 14px;margin:8px 0;color:#900}
+.ro{display:flex;justify-content:space-between;border-bottom:1px solid #ccd;padding:6px 0}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px}.box{background:var(--grey);border-radius:12px;padding:10px}
+.box b{display:block;font-size:26px;color:var(--navy)}
+.tw{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;min-width:1100px;font-size:20px}
+th,td{border:1px solid #bbc;padding:6px 8px;text-align:right;white-space:nowrap}td.t,th.t{text-align:left}
+th{background:var(--navy);color:#fff;position:sticky;top:0}
+tr.pend td{opacity:.5}tr.dup td{background:#fff3b0}tr.tot td{font-weight:600;background:var(--grey)}
+.printhead{display:none}
+@media print{@page{size:A4 landscape;margin:10mm}header,button,.boxes,.noprint,input,label{display:none!important}.printhead{display:block;font-size:18px;font-weight:600}table{min-width:0;font-size:11px}th,td{padding:2px 4px}.tw{overflow:visible}}
+</style></head><body>
+<header><span>SSL SERVICE 2017</span></header>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<main id="app"><h1>กำลังโหลด…</h1></main>
+<script>
+var LIFF_ID='__LIFF_ID__',API_URL='https://script.google.com/macros/s/AKfycbwOFZ7FaCt7zx9pWTSrNUKFNwmxRdgQcah46J6CV7I8vt_y5C1Dmg5pcx89-zpcQDDuDQ/exec';
+var TK='sslDriverToken', S={me:null,job:null,input:{},rep:null};
+var MEMTOK='',INITED=false;
+function tok(){if(MEMTOK)return MEMTOK;try{return localStorage.getItem(TK)||''}catch(e){return ''}}
+function saveTok(t){MEMTOK=t;try{localStorage.setItem(TK,t)}catch(e){}}
+function clearTok(){MEMTOK='';try{localStorage.removeItem(TK)}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function $(h){document.getElementById('app').innerHTML=h;window.scrollTo(0,0)}
+function loading(){$('<h1>กำลังโหลด…</h1>')}
+function callApi(req){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},30000);
+  return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(req),redirect:'follow',signal:c.signal})
+    .then(function(r){return r.json()}).then(function(x){clearTimeout(t);return x},function(e){clearTimeout(t);throw e});
+}
+function log(s){try{callApi({op:'clientLog',stage:s,ua:navigator.userAgent,t:Date.now()}).catch(function(){})}catch(e){}}
+function showAuthFail(){$('<div class="msg">เข้าสู่ระบบไม่สำเร็จ กรุณาปิดแล้วเปิดจากเมนูใหม่</div><button onclick="start()">ลองใหม่</button>')}
+function showDown(){$('<div class="msg">ระบบขัดข้อง ลองใหม่อีกครั้ง</div><button onclick="start()">ลองใหม่</button>')}
+function liffLogin(){
+  var id=null;try{id=liff.getIDToken()}catch(e){}
+  if(!id){log('liff-login-fail:noidtoken');return Promise.resolve(false)}
+  return callApi({op:'liffLogin',idToken:id}).then(function(r){
+    if(r&&r.ok&&r.data&&r.data.token){saveTok(r.data.token);log('liff-login-ok');return true}
+    log('liff-login-fail:'+(r&&r.code));return false;
+  },function(){log('liff-login-fail:net');return false});
+}
+function call(req,ok,fail,retried){
+  req.token=tok();
+  callApi(req).then(function(r){
+    if(r&&r.ok)return ok(r.data,r);
+    if(r&&r.code==='AUTH'){
+      if(retried)return showAuthFail();
+      clearTok();
+      return liffLogin().then(function(g){if(!g)return showAuthFail();call(req,ok,fail,true)});
+    }
+    if(fail)return fail(r);
+    $('<div class="msg">'+esc(r&&r.message||'ระบบขัดข้อง ลองใหม่อีกครั้ง')+'</div><button onclick="home()">กลับ</button>');
+  },function(){showDown()});
+}
+function noLiff(){$('<h1>เปิดไม่ได้</h1><div class="msg">กรุณาเปิดจากเมนูใน LINE ของ SSL บันทึกน้ำมัน</div>')}
+function afterLogin(){
+  loading();
+  call({op:'whoami'},function(d){S.me=d;log('whoami-ok:'+d.state);if(d.state!=='ok')return pending(d);home()});
+}
+function begin(){
+  if(!liff.isLoggedIn()){log('liff-login-redirect');return liff.login()}
+  if(location.search.indexOf('resettoken=1')>=0)clearTok();
+  if(tok())return afterLogin();
+  liffLogin().then(function(g){if(!g)return showAuthFail();afterLogin()});
+}
+function start(){
+  loading();
+  if(!window.liff){log('liff-init-fail:nosdk');return noLiff()}
+  if(INITED)return begin();
+  liff.init({liffId:LIFF_ID}).then(function(){INITED=true;log('liff-init-ok');begin()},function(e){log('liff-init-fail:'+(e&&e.message||e));noLiff()});
+}
+function pending(d){
+  $('<h1>รอ SSL ใส่ทะเบียนรถให้ก่อน</h1><div class="card">'+(d.state==='closed'?'สิทธิ์ของคุณถูกปิด กรุณาโทรแจ้ง SSL':'กรุณาแจ้ง SSL ว่าชื่อ LINE ของคุณคือ<br><b>'+esc(d.name||'(ไม่มีชื่อ)')+'</b>')+'</div><button onclick="start()">ตรวจอีกครั้ง</button>');
+}
+function home(){
+  $('<h1>สวัสดี '+esc(S.me.name)+'</h1><div class="card">ทะเบียน: <b>'+esc(S.me.plates.join(', '))+'</b></div><button onclick="jobs()">งานของฉัน</button><button class="alt" onclick="report()">รายงาน</button>');
+}
+function jobCard(j){
+  return '<div class="card" onclick="openJob(\''+esc(j.jobId).replace(/'/g,'')+'\')"><div class="id">'+esc(j.jobId)+'</div><div>'+esc(j.loadDate)+' → '+esc(j.unloadDate)+'</div><div>'+esc(j.origin)+' → '+esc(j.dest)+'</div><span class="tag '+(j.submittedAt?'yes':'no')+'">'+(j.submittedAt?'ส่งแล้ว':'ยังไม่ส่ง')+'</span></div>';
+}
+function jobs(){
+  loading();
+  call({op:'listJobs'},function(list){
+    $('<h1>งานของฉัน</h1><label for="q">ค้นหา Job ID</label><input id="q" autocomplete="off"><div id="qe" class="errmsg"></div><button onclick="search()">ค้นหา</button>'+
+      (list.length?list.map(jobCard).join(''):'<div class="card">ไม่มีงาน</div>')+'<button class="alt" onclick="home()">กลับ</button>');
+  });
+}
+function search(){var id=document.getElementById('q').value.trim();if(!id)return;openJob(id,function(m){document.getElementById('qe').textContent=m})}
+function openJob(id,onfail){
+  call({op:'getJob',jobId:id},function(j){S.job=j;S.input={wOrigin:j.wOrigin,wDest:j.wDest,liftUp:'',liftDown:'',toll:'',repair:''};jobView({})},
+    function(r){if(onfail&&r&&r.code==='NOT_FOUND')onfail(r.message);else $('<div class="msg">'+esc(r&&r.message)+'</div><button onclick="jobs()">กลับ</button>')});
+}
+var FIELDS=[['wOrigin','น้ำหนักต้นทาง','ตัน'],['wDest','น้ำหนักปลายทาง','ตัน'],['liftUp','ค่าขึ้น','บาท'],['liftDown','ค่าลง','บาท'],['toll','ค่าทางด่วน','บาท'],['repair','ค่าซ่อมรถ/อื่นๆ','บาท']];
+function info(j){return '<div class="card"><div class="id">'+esc(j.jobId)+'</div><div class="ro"><span>สถานที่ขึ้น</span><span>'+esc(j.origin)+'</span></div><div class="ro"><span>สถานที่ลง</span><span>'+esc(j.dest)+'</span></div><div class="ro"><span>วันขึ้น</span><span>'+esc(j.loadDate)+'</span></div><div class="ro"><span>วันลง</span><span>'+esc(j.unloadDate)+'</span></div></div>'}
+function jobView(errs){
+  var j=S.job,h='<h1>งาน</h1>'+info(j);
+  if(j.submittedAt){
+    h+='<div class="card">'+FIELDS.map(function(f){var v=j[f[0]];return '<div class="ro"><span>'+f[1]+'</span><span>'+(v==null?'-':esc(v))+' '+f[2]+'</span></div>'}).join('')+'</div><div class="warn">ส่งข้อมูลแล้ว ถ้าต้องแก้กรุณาโทรแจ้ง SSL</div>';
+  }else{
+    FIELDS.forEach(function(f){var k=f[0],v=S.input[k];h+='<label for="f_'+k+'">'+f[1]+'</label><div class="row"><input id="f_'+k+'" inputmode="decimal" autocomplete="off" class="'+(errs[k]?'err':'')+'" value="'+esc(v==null?'':v)+'"><span class="unit">'+f[2]+'</span></div>'+(errs[k]?'<div class="errmsg">'+esc(errs[k])+'</div>':'')});
+    h+='<button id="sb" onclick="check()">ส่งข้อมูล</button>';
+  }
+  $(h+'<button class="alt" onclick="jobs()">กลับ</button>');
+}
+function collect(){FIELDS.forEach(function(f){S.input[f[0]]=document.getElementById('f_'+f[0]).value})}
+function check(){
+  collect();document.getElementById('sb').disabled=true;
+  call({op:'check',input:S.input},function(d){confirmView(d)},function(r){if(r&&r.code==='INVALID')jobView(r.errors||{});else $('<div class="msg">'+esc(r&&r.message)+'</div><button onclick="jobs()">กลับ</button>')});
+}
+function confirmView(d){
+  var h='<h1>ตรวจก่อนส่ง</h1><div class="card"><div class="id">'+esc(S.job.jobId)+'</div>';
+  FIELDS.forEach(function(f){var v=d.values[f[0]];h+='<div class="ro"><span>'+f[1]+'</span><span>'+(v==null?'ไม่ได้กรอก':esc(v)+' '+f[2])+'</span></div>'});
+  h+='</div>'+d.warnings.map(function(w){return '<div class="warn">'+esc(w)+'</div>'}).join('');
+  $(h+'<button id="cb" onclick="submitJob()">ยืนยันส่ง</button><button class="alt" onclick="jobView({})">กลับไปแก้</button>');
+}
+function submitJob(){
+  document.getElementById('cb').disabled=true;loading();
+  call({op:'submitJob',jobId:S.job.jobId,input:S.input},function(){
+    $('<h1>ส่งข้อมูลเรียบร้อย</h1><div class="card">งาน '+esc(S.job.jobId)+'<br>ถ้าต้องแก้กรุณาโทรแจ้ง SSL</div><button onclick="jobs()">กลับไปงานของฉัน</button>');
+  },function(r){
+    if(r&&r.code==='INVALID')return jobView(r.errors||{});
+    $('<div class="msg">'+esc(r&&r.message)+'</div><button onclick="jobs()">กลับ</button>');
+  });
+}
+function iso(d){var p=function(n){return(n<10?'0':'')+n};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function report(){
+  var t=new Date(),f=new Date(t.getFullYear(),t.getMonth(),1);
+  $('<h1>รายงาน</h1><label for="rf">วันเริ่ม</label><input type="date" id="rf" value="'+iso(f)+'"><label for="rt">วันสิ้นสุด</label><input type="date" id="rt" value="'+iso(t)+'"><div id="re" class="errmsg"></div><button onclick="runReport()">ดูรายงาน</button><button class="alt" onclick="home()">กลับ</button>');
+}
+function n2(v){return v==null?'':(Math.round(v*100)/100).toLocaleString('th-TH',{maximumFractionDigits:2})}
+function runReport(){
+  var a=document.getElementById('rf').value,b=document.getElementById('rt').value;
+  if(!a||!b){document.getElementById('re').textContent='กรุณาเลือกวันที่';return}
+  loadReport(a,b);
+}
+function loadReport(a,b){
+  loading();
+  call({op:'report',fromKey:a,toKey:b},function(d){reportView(a,b,d)},function(r){report();document.getElementById('rf').value=a;document.getElementById('rt').value=b;document.getElementById('re').textContent=r&&r.message||'ระบบขัดข้อง'});
+}
+function dm(k){var p=k.split('-');return p[2]+'/'+p[1]+'/'+p[0].slice(2)}
+function reportView(a,b,d){
+  var t=d.totals,h='<div class="printhead">รายงานค่าเที่ยว '+esc(S.me.name)+' ทะเบียน '+esc(S.me.plates.join(', '))+' ช่วง '+dm(a)+' – '+dm(b)+'</div><h1 class="noprint">รายงาน '+dm(a)+' – '+dm(b)+'</h1>';
+  h+='<div class="boxes"><div class="box">น้ำมันบัตรเครดิต<b>'+n2(t.fuelCard)+'</b></div><div class="box">น้ำมันปั๊ม<b>'+n2(t.fuelPump)+'</b></div><div class="box">ลิตร<b>'+n2(t.liters)+'</b></div><div class="box">ค่าขึ้น+ลง<b>'+n2(t.liftUp+t.liftDown)+'</b></div><div class="box">ทางด่วน<b>'+n2(t.toll)+'</b></div><div class="box">ซ่อม/อื่นๆ<b>'+n2(t.repair)+'</b></div></div>';
+  h+='<div class="tw"><table><thead><tr><th class="t">Job ID</th><th class="t">วันขึ้น</th><th class="t">วันลง</th><th class="t">ต้นทาง</th><th class="t">ปลายทาง</th><th>น้ำหนักต้นทาง</th><th>น้ำหนักปลายทาง</th><th>น้ำมันบัตรเครดิต</th><th>น้ำมันปั๊ม</th><th>ลิตร</th><th>ค่าขึ้น</th><th>ค่าลง</th><th>ทางด่วน</th><th>ซ่อม/อื่นๆ</th></tr></thead><tbody>';
+  d.rows.forEach(function(r){
+    var cls=(r.kind==='job'&&!r.submitted?'pend ':'')+(r.dupWarn?'dup':'');
+    h+='<tr class="'+cls+'"><td class="t">'+(r.kind==='fuel'?'เติมน้ำมัน':esc(r.jobId)+(r.submitted?'':' (ยังไม่ส่ง)'))+(r.dupWarn?' ⚠':'')+'</td><td class="t">'+esc(r.loadDate)+'</td><td class="t">'+esc(r.unloadDate)+'</td><td class="t">'+esc(r.origin)+'</td><td class="t">'+esc(r.dest)+'</td><td>'+n2(r.wOrigin)+'</td><td>'+n2(r.wDest)+'</td><td>'+n2(r.fuelCard||null)+'</td><td>'+n2(r.fuelPump||null)+'</td><td>'+n2(r.liters||null)+'</td><td>'+n2(r.liftUp)+'</td><td>'+n2(r.liftDown)+'</td><td>'+n2(r.toll)+'</td><td>'+n2(r.repair)+'</td></tr>';
+  });
+  h+='<tr class="tot"><td class="t" colspan="7">รวม</td><td>'+n2(t.fuelCard)+'</td><td>'+n2(t.fuelPump)+'</td><td>'+n2(t.liters)+'</td><td>'+n2(t.liftUp)+'</td><td>'+n2(t.liftDown)+'</td><td>'+n2(t.toll)+'</td><td>'+n2(t.repair)+'</td></tr></tbody></table></div>';
+  if(d.dupCount>0)h+='<div class="warn">มีการเติมน้ำมันที่อาจบันทึกซ้ำ '+d.dupCount+' รายการ กรุณาแจ้ง SSL ตรวจ</div>';
+  S.range=[a,b];
+  var inC=false;try{inC=liff.isInClient()}catch(e){}
+  var pr=inC?'<div class="warn noprint">ไฟล์ PDF จะเพิ่มในรอบถัดไป</div>':'<button onclick="window.print()">พิมพ์รายงาน</button>';
+  $(h+pr+'<button class="alt" onclick="report()">เลือกช่วงใหม่</button><button class="alt" onclick="home()">กลับ</button>');
+}
+start();
+</script></body></html>
