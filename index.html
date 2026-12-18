@@ -14,6 +14,7 @@ button{font-family:inherit;font-size:22px;font-weight:600;min-height:56px;paddin
 button.alt{background:#fff;color:var(--navy);border:3px solid var(--navy)}
 a.btn{display:block;box-sizing:border-box;text-align:center;text-decoration:none;font-size:22px;font-weight:600;min-height:56px;line-height:36px;padding:10px 20px;border-radius:12px;color:#fff;background:var(--navy);width:100%;margin:8px 0}
 button.line,a.btn.line{background:var(--line)}
+a.btn.alt{background:#fff;color:var(--navy);border:3px solid var(--navy)}
 button:disabled{opacity:.5}
 input{font-family:inherit;font-size:22px;min-height:56px;width:100%;padding:8px 12px;border:2px solid #99a;border-radius:10px;background:#fff;color:#111}
 input.err{border-color:#d00;border-width:3px}
@@ -33,8 +34,6 @@ label{display:block;font-weight:500;margin-top:12px}
 th,td{border:1px solid #bbc;padding:6px 8px;text-align:right;white-space:nowrap}td.t,th.t{text-align:left}
 th{background:var(--navy);color:#fff;position:sticky;top:0}
 tr.pend td{opacity:.5}tr.dup td{background:#fff3b0}tr.tot td{font-weight:600;background:var(--grey)}
-.printhead{display:none}
-@media print{@page{size:A4 landscape;margin:10mm}header,button,.boxes,.noprint,input,label{display:none!important}.printhead{display:block;font-size:18px;font-weight:600}table{min-width:0;font-size:11px}th,td{padding:2px 4px}.tw{overflow:visible}}
 </style></head><body>
 <header><span>SSL SERVICE 2017</span></header>
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -50,7 +49,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function $(h){document.getElementById('app').innerHTML=h;window.scrollTo(0,0)}
 function loading(){$('<h1>กำลังโหลด…</h1>')}
 function callApi(req){
-  var c=new AbortController(),t=setTimeout(function(){c.abort()},30000);
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},req&&req.op==='reportPdf'?60000:30000);
   return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(req),redirect:'follow',signal:c.signal})
     .then(function(r){return r.json()}).then(function(x){clearTimeout(t);return x},function(e){clearTimeout(t);throw e});
 }
@@ -65,18 +64,18 @@ function liffLogin(){
     log('liff-login-fail:'+(r&&r.code));return false;
   },function(){log('liff-login-fail:net');return false});
 }
-function call(req,ok,fail,retried){
+function call(req,ok,fail,retried,onNet){
   req.token=tok();
   callApi(req).then(function(r){
     if(r&&r.ok)return ok(r.data,r);
     if(r&&r.code==='AUTH'){
       if(retried)return showAuthFail();
       clearTok();
-      return liffLogin().then(function(g){if(!g)return showAuthFail();call(req,ok,fail,true)});
+      return liffLogin().then(function(g){if(!g)return showAuthFail();call(req,ok,fail,true,onNet)});
     }
     if(fail)return fail(r);
     $('<div class="msg">'+esc(r&&r.message||'ระบบขัดข้อง ลองใหม่อีกครั้ง')+'</div><button onclick="home()">กลับ</button>');
-  },function(){showDown()});
+  },function(e){if(onNet)return onNet(e);showDown()});
 }
 function noLiff(){$('<h1>เปิดไม่ได้</h1><div class="msg">กรุณาเปิดจากเมนูใน LINE ของ SSL บันทึกน้ำมัน</div>')}
 function afterLogin(){
@@ -163,9 +162,40 @@ function loadReport(a,b){
   loading();
   call({op:'report',fromKey:a,toKey:b},function(d){reportView(a,b,d)},function(r){report();document.getElementById('rf').value=a;document.getElementById('rt').value=b;document.getElementById('re').textContent=r&&r.message||'ระบบขัดข้อง'});
 }
+var PDF_EST=20;
+function inLine(){try{return !!liff.isInClient()}catch(e){return false}}
+function setSt(h){var e=document.getElementById('pdfst');if(e)e.innerHTML=h}
+function fileBtn(label,cls){
+  if(!S.pdfUrl)return '';
+  if(inLine())return '<button class="'+cls+'" onclick="openFile()">'+label+'</button>';
+  return '<a class="btn '+cls+'" href="'+esc(S.pdfUrl)+'" target="_blank" rel="noopener">'+label+'</a>';
+}
+function openFile(){try{liff.openWindow({url:S.pdfUrl,external:false})}catch(e){window.open(S.pdfUrl,'_blank')}}
+function pdfDone(msg,again){
+  S.pdfBusy=false;var b=document.getElementById('pb');if(b&&again)b.disabled=false;
+  setSt(msg);
+}
+function sendPdf(){
+  if(S.pdfBusy)return;S.pdfBusy=true;
+  var b=document.getElementById('pb');if(b)b.disabled=true;
+  log('pdf-tap');
+  setSt('<div class="warn">กำลังสร้างไฟล์… ประมาณ '+PDF_EST+' วินาที</div>');
+  call({op:'reportPdf',fromKey:S.range[0],toKey:S.range[1]},function(d){
+    S.pdfUrl=d.url;
+    if(d.pushed){log('pdf-ok:pushed');return pdfDone('<div class="warn">ส่งเข้าแชต LINE แล้ว ✓<br>ปิดหน้านี้แล้วดูในแชต SSL บันทึกน้ำมัน</div>'+fileBtn('หรือเปิดไฟล์ที่นี่','alt'),false)}
+    log('pdf-ok:nopush:'+(d.pushError||'?'));
+    pdfDone('<div class="warn">ส่งเข้าแชตไม่ได้ เปิดไฟล์จากปุ่มนี้แทน</div>'+fileBtn('เปิดไฟล์ PDF','line'),false);
+  },function(r){
+    if(r&&r.code==='WAIT'){log('pdf-wait');return pdfDone('<div class="warn">'+esc(r.message)+'</div>',true)}
+    var m=r&&r.message||'ระบบขัดข้อง ลองใหม่อีกครั้ง';
+    log('pdf-error:'+m);pdfDone('<div class="msg">'+esc(m)+'</div>',true);
+  },false,function(e){
+    log('pdf-error:'+(e&&e.name||'net'));pdfDone('<div class="msg">ระบบขัดข้อง ลองใหม่อีกครั้ง</div>',true);
+  });
+}
 function dm(k){var p=k.split('-');return p[2]+'/'+p[1]+'/'+p[0].slice(2)}
 function reportView(a,b,d){
-  var t=d.totals,h='<div class="printhead">รายงานค่าเที่ยว '+esc(S.me.name)+' ทะเบียน '+esc(S.me.plates.join(', '))+' ช่วง '+dm(a)+' – '+dm(b)+'</div><h1 class="noprint">รายงาน '+dm(a)+' – '+dm(b)+'</h1>';
+  var t=d.totals,h='<h1>รายงาน '+dm(a)+' – '+dm(b)+'</h1>';
   h+='<div class="boxes"><div class="box">น้ำมันบัตรเครดิต<b>'+n2(t.fuelCard)+'</b></div><div class="box">น้ำมันปั๊ม<b>'+n2(t.fuelPump)+'</b></div><div class="box">ลิตร<b>'+n2(t.liters)+'</b></div><div class="box">ค่าขึ้น+ลง<b>'+n2(t.liftUp+t.liftDown)+'</b></div><div class="box">ทางด่วน<b>'+n2(t.toll)+'</b></div><div class="box">ซ่อม/อื่นๆ<b>'+n2(t.repair)+'</b></div></div>';
   h+='<div class="tw"><table><thead><tr><th class="t">Job ID</th><th class="t">วันขึ้น</th><th class="t">วันลง</th><th class="t">ต้นทาง</th><th class="t">ปลายทาง</th><th>น้ำหนักต้นทาง</th><th>น้ำหนักปลายทาง</th><th>น้ำมันบัตรเครดิต</th><th>น้ำมันปั๊ม</th><th>ลิตร</th><th>ค่าขึ้น</th><th>ค่าลง</th><th>ทางด่วน</th><th>ซ่อม/อื่นๆ</th></tr></thead><tbody>';
   d.rows.forEach(function(r){
@@ -175,9 +205,8 @@ function reportView(a,b,d){
   h+='<tr class="tot"><td class="t" colspan="7">รวม</td><td>'+n2(t.fuelCard)+'</td><td>'+n2(t.fuelPump)+'</td><td>'+n2(t.liters)+'</td><td>'+n2(t.liftUp)+'</td><td>'+n2(t.liftDown)+'</td><td>'+n2(t.toll)+'</td><td>'+n2(t.repair)+'</td></tr></tbody></table></div>';
   if(d.dupCount>0)h+='<div class="warn">มีการเติมน้ำมันที่อาจบันทึกซ้ำ '+d.dupCount+' รายการ กรุณาแจ้ง SSL ตรวจ</div>';
   S.range=[a,b];
-  var inC=false;try{inC=liff.isInClient()}catch(e){}
-  var pr=inC?'<div class="warn noprint">ไฟล์ PDF จะเพิ่มในรอบถัดไป</div>':'<button onclick="window.print()">พิมพ์รายงาน</button>';
-  $(h+pr+'<button class="alt" onclick="report()">เลือกช่วงใหม่</button><button class="alt" onclick="home()">กลับ</button>');
+  S.pdfBusy=false;S.pdfUrl='';
+  $(h+'<button id="pb" onclick="sendPdf()">ส่ง PDF เข้า LINE</button><div id="pdfst"></div><button class="alt" onclick="report()">เลือกช่วงใหม่</button><button class="alt" onclick="home()">กลับ</button>');
 }
 start();
 </script></body></html>
