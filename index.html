@@ -242,12 +242,28 @@ function adminReview(){
     if(n!==os){ch[f[0]]=n;ex[f[0]]=o==null?'':o;lines.push('<div class="ro"><span>'+f[1]+'</span><span>'+esc(os||'(ว่าง)')+' → <b>'+esc(n||'(ว่าง)')+'</b></span></div>')}});
   if(!lines.length){document.getElementById('aer').innerHTML='<div class="warn">ยังไม่ได้แก้อะไร</div>';return}
   S.ach=ch;S.aex=ex;
-  $('<h1>ยืนยันการแก้</h1><div class="card">'+esc(S.ajId)+lines.join('')+'</div><div class="warn">ถ้าเปลี่ยนช่องที่มีผลต่อราคา ระบบจะคำนวณราคาใหม่ให้เองภายใน 1–2 นาที (ยกเว้นถ้าพิมพ์ราคาเอง ค่าที่พิมพ์จะถูกใช้)</div><div id="aer"></div><button id="asv" onclick="adminSave()">ยืนยันบันทึก</button><button class="alt" onclick="adminOpen(\''+esc(S.ajId)+'\')">กลับไปแก้</button>');
+  $('<h1>ยืนยันการแก้</h1><div class="card">'+esc(S.ajId)+lines.join('')+'</div><div class="warn">ถ้าเปลี่ยนช่องที่มีผลต่อราคา ระบบจะคำนวณราคาใหม่ให้เอง อาจใช้เวลาไม่กี่นาที (ยกเว้นถ้าพิมพ์ราคาเอง ค่าที่พิมพ์จะถูกใช้)</div><div id="aer"></div><button id="asv" onclick="adminSave()">ยืนยันบันทึก</button><button class="alt" onclick="adminOpen(\''+esc(S.ajId)+'\')">กลับไปแก้</button>');
+}
+// ดูสถานะคิวคำนวณราคาหลังบันทึก (ทุก 10 วินาที สูงสุด 60 ครั้ง) หยุดเองเมื่อออกจากหน้านี้
+function pqPoll(id,tries){
+  setTimeout(function(){
+    if(!document.getElementById('pst')||S.ajId!==id)return;
+    var again=function(){if(tries<60)pqPoll(id,tries+1);else{var e=document.getElementById('pst');if(e)e.textContent='ยังคำนวณไม่เสร็จ กรุณากลับมาเปิดงานนี้อีกครั้งภายหลัง'}};
+    call({op:'adminPriceStatus',jobId:id},function(s){
+      var e=document.getElementById('pst');if(!e)return;
+      var st=s&&s.status||'';
+      if(st==='เสร็จ'){e.className='card';e.textContent='คำนวณราคาเสร็จแล้ว กด "เปิดงานนี้อีกครั้ง" เพื่อดูราคาใหม่';return}
+      if(st==='ผิดพลาด'){e.className='msg';e.textContent='คำนวณราคาไม่สำเร็จ'+(s.message?' ('+s.message+')':'')+' กรุณาแจ้ง SSL';return}
+      e.textContent=(st==='กำลังคิด'?'กำลังคำนวณราคา':'รอคิวคำนวณราคา')+' อาจใช้เวลาไม่กี่นาที';
+      again();
+    },function(){again()},false,function(){again()});
+  },10000);
 }
 function adminSave(){
   var b=document.getElementById('asv');b.disabled=true;
   call({op:'adminSaveJob',jobId:S.ajId,changes:S.ach,expected:S.aex},function(d){
-    $('<h1>บันทึกแล้ว</h1><div class="card">แก้ '+d.changed+' ช่อง'+(d.queued?'<br>กำลังคำนวณราคาใหม่ (รอ 1–2 นาที)':'')+'</div><button onclick="adminOpen(\''+esc(S.ajId)+'\')">เปิดงานนี้อีกครั้ง</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+    $('<h1>บันทึกแล้ว</h1><div class="card">แก้ '+d.changed+' ช่อง'+(d.queued?'':'')+'</div>'+(d.queued?'<div class="warn" id="pst">ราคากำลังคำนวณ อาจใช้เวลาไม่กี่นาที</div>':'')+'<button onclick="adminOpen(\''+esc(S.ajId)+'\')">เปิดงานนี้อีกครั้ง</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+    if(d.queued)pqPoll(S.ajId,0);
   },function(r){b.disabled=false;var m=r&&r.code==='INVALID'&&r.errors?r.errors.map(function(e){return esc(e.message)}).join('<br>'):esc(r&&r.message||'ระบบขัดข้อง');document.getElementById('aer').innerHTML='<div class="msg">'+m+'</div>'});
 }
 function adminDrivers(){
