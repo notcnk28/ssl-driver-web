@@ -98,7 +98,7 @@ function pending(d){
   $('<h1>รอ SSL ใส่ทะเบียนรถให้ก่อน</h1><div class="card">'+(d.state==='closed'?'สิทธิ์ของคุณถูกปิด กรุณาโทรแจ้ง SSL':'กรุณาแจ้ง SSL ว่าชื่อ LINE ของคุณคือ<br><b>'+esc(d.name||'(ไม่มีชื่อ)')+'</b>')+'</div><button onclick="start()">ตรวจอีกครั้ง</button>');
 }
 function home(){
-  $('<h1>สวัสดี '+esc(S.me.name)+'</h1><div class="card">ทะเบียน: <b>'+esc(S.me.plates.join(', '))+'</b></div><button onclick="jobs()">งานของฉัน</button><button class="alt" onclick="report()">รายงาน</button>');
+  $('<h1>สวัสดี '+esc(S.me.name)+'</h1><div class="card">ทะเบียน: <b>'+esc(S.me.plates.join(', '))+'</b></div><button onclick="jobs()">งานของฉัน</button><button class="alt" onclick="report()">รายงาน</button>'+(S.me.role==='admin'?'<button class="line" onclick="adminHome()">เมนูแอดมิน</button>':''));
 }
 function jobCard(j){
   return '<div class="card" onclick="openJob(\''+esc(j.jobId).replace(/'/g,'')+'\')"><div class="id">'+esc(j.jobId)+'</div><div>'+esc(j.loadDate)+' → '+esc(j.unloadDate)+'</div><div>'+esc(j.origin)+' → '+esc(j.dest)+'</div><span class="tag '+(j.submittedAt?'yes':'no')+'">'+(j.submittedAt?'ส่งแล้ว':'ยังไม่ส่ง')+'</span></div>';
@@ -207,6 +207,64 @@ function reportView(a,b,d){
   S.range=[a,b];
   S.pdfBusy=false;S.pdfUrl='';
   $(h+'<button id="pb" onclick="sendPdf()">ส่ง PDF เข้า LINE</button><div id="pdfst"></div><button class="alt" onclick="report()">เลือกช่วงใหม่</button><button class="alt" onclick="home()">กลับ</button>');
+}
+// ---- เมนูแอดมิน (แสดงเฉพาะ role=admin; สิทธิ์จริงตรวจที่เซิร์ฟเวอร์ทุกคำสั่ง)
+var AF=[[5,'ชื่อบริษัท','t'],[13,'ทะเบียนรถ','t'],[23,'ประเภทคนขับ (บริษัท/รถร่วม)','t'],[21,'สถานะงาน','t'],[11,'น้ำหนักต้นทาง (ตัน)','n'],[12,'น้ำหนักปลายทาง (ตัน)','n'],[16,'ราคาต่อหน่วย','n'],[19,'ราคาสุทธิ','n'],[17,'ค่าขึ้น-ลง (ลูกค้า)','n'],[18,'ค่าค้างคืน (ลูกค้า)','n'],[36,'ค่าขึ้น (คนขับ)','n'],[37,'ค่าลง (คนขับ)','n'],[38,'ทางด่วน','n'],[39,'ซ่อมรถ/อื่นๆ','n'],[42,'ค่าเที่ยว (แอดมินกำหนด)','n'],[43,'ค่าค้างคืน (แอดมินกำหนด)','n'],[20,'หมายเหตุ','t']];
+function adminHome(){
+  $('<h1>เมนูแอดมิน</h1><button onclick="adminJobs()">ค้นหา / แก้งาน</button><button onclick="adminDrivers()">จัดการคนขับ</button><button class="alt" onclick="home()">กลับ</button>');
+}
+function adminErr(r){return '<div class="msg">'+esc(r&&r.message||'ระบบขัดข้อง')+'</div>'}
+function adminRow(j){
+  return '<div class="card" onclick="adminOpen(\''+esc(j.jobId).replace(/\'/g,'')+'\')"><div class="id">'+esc(j.jobId)+'</div><div>'+esc(j.loadDate)+' · '+esc(j.customer)+'</div><div>'+esc(j.plate)+' → '+esc(j.dest)+'</div><div>ราคาสุทธิ '+(j.netPrice==null?'-':esc(j.netPrice))+'</div></div>';
+}
+function adminJobs(){
+  var t=new Date(),p=function(n){return (n<10?'0':'')+n},k=t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate());
+  $('<h1>ค้นหา / แก้งาน</h1><label for="aq">ค้นด้วย JOB ID (อย่างน้อย 3 ตัว)</label><input id="aq" autocomplete="off"><button onclick="adminFind()">ค้นหา</button><label for="af">หรือเลือกช่วงวันขึ้นสินค้า</label><input id="af" type="date" value="'+k+'"><input id="at" type="date" value="'+k+'"><button class="alt" onclick="adminRange()">ดูงานในช่วงนี้</button><div id="ar"></div><button class="alt" onclick="adminHome()">กลับ</button>');
+}
+function adminList(op,req){
+  document.getElementById('ar').innerHTML='กำลังโหลด…';req.op=op;
+  call(req,function(list){document.getElementById('ar').innerHTML=list.length?list.slice(0,200).map(adminRow).join('')+(list.length>200?'<div class="warn">แสดง 200 งานแรก กรุณาแคบช่วงลง</div>':''):'<div class="card">ไม่พบงาน</div>'},function(r){document.getElementById('ar').innerHTML=adminErr(r)});
+}
+function adminFind(){adminList('adminFindJob',{jobId:document.getElementById('aq').value})}
+function adminRange(){adminList('adminJobs',{fromKey:document.getElementById('af').value,toKey:document.getElementById('at').value})}
+function adminOpen(id){
+  loading();
+  call({op:'adminGetJob',jobId:id},function(d){
+    S.aj=d;S.ajId=d.job.jobId;
+    var h='<h1>'+esc(d.job.jobId)+'</h1><div class="card"><div>'+esc(d.job.loadDate)+' → '+esc(d.job.unloadDate)+'</div><div>ค่าเที่ยวมาตรฐานของประเภทรถนี้: <b>'+(d.defaultTripFee==null?'ไม่ทราบ':esc(d.defaultTripFee))+'</b> (ช่องค่าเที่ยวว่าง = ใช้ค่ามาตรฐาน)</div></div>';
+    AF.forEach(function(f){var v=d.cells[f[0]];h+='<label for="ae'+f[0]+'">'+f[1]+'</label><input id="ae'+f[0]+'" value="'+esc(v==null?'':v)+'" '+(f[2]==='n'?'inputmode="decimal"':'')+'>'});
+    $(h+'<div id="aer"></div><button onclick="adminReview()">ตรวจสอบก่อนบันทึก</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+  },function(r){$(adminErr(r)+'<button onclick="adminJobs()">กลับ</button>')});
+}
+function adminReview(){
+  var ch={},ex={},lines=[];
+  AF.forEach(function(f){var o=S.aj.cells[f[0]],n=document.getElementById('ae'+f[0]).value.trim(),os=o==null?'':String(o).trim();
+    if(n!==os){ch[f[0]]=n;ex[f[0]]=o==null?'':o;lines.push('<div class="ro"><span>'+f[1]+'</span><span>'+esc(os||'(ว่าง)')+' → <b>'+esc(n||'(ว่าง)')+'</b></span></div>')}});
+  if(!lines.length){document.getElementById('aer').innerHTML='<div class="warn">ยังไม่ได้แก้อะไร</div>';return}
+  S.ach=ch;S.aex=ex;
+  $('<h1>ยืนยันการแก้</h1><div class="card">'+esc(S.ajId)+lines.join('')+'</div><div class="warn">ถ้าเปลี่ยนช่องที่มีผลต่อราคา ระบบจะคำนวณราคาใหม่ให้เองภายใน 1–2 นาที (ยกเว้นถ้าพิมพ์ราคาเอง ค่าที่พิมพ์จะถูกใช้)</div><div id="aer"></div><button id="asv" onclick="adminSave()">ยืนยันบันทึก</button><button class="alt" onclick="adminOpen(\''+esc(S.ajId)+'\')">กลับไปแก้</button>');
+}
+function adminSave(){
+  var b=document.getElementById('asv');b.disabled=true;
+  call({op:'adminSaveJob',jobId:S.ajId,changes:S.ach,expected:S.aex},function(d){
+    $('<h1>บันทึกแล้ว</h1><div class="card">แก้ '+d.changed+' ช่อง'+(d.queued?'<br>กำลังคำนวณราคาใหม่ (รอ 1–2 นาที)':'')+'</div><button onclick="adminOpen(\''+esc(S.ajId)+'\')">เปิดงานนี้อีกครั้ง</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+  },function(r){b.disabled=false;var m=r&&r.code==='INVALID'&&r.errors?r.errors.map(function(e){return esc(e.message)}).join('<br>'):esc(r&&r.message||'ระบบขัดข้อง');document.getElementById('aer').innerHTML='<div class="msg">'+m+'</div>'});
+}
+function adminDrivers(){
+  loading();
+  call({op:'adminDrivers'},function(list){
+    S.adr=list;
+    $('<h1>จัดการคนขับ</h1>'+list.map(function(d,i){return '<div class="card" onclick="adminDriver('+i+')"><div class="id">'+esc(d.name||'(ไม่มีชื่อ)')+'</div><div>ทะเบียน: '+esc(d.plates||'-')+'</div><span class="tag '+(d.status==='ใช้'||d.status==='แอดมิน'?'yes':'no')+'">'+esc(d.status||'รอ')+'</span></div>'}).join('')+'<button class="alt" onclick="adminHome()">กลับ</button>');
+  },function(r){$(adminErr(r)+'<button onclick="adminHome()">กลับ</button>')});
+}
+function adminDriver(i){
+  var d=S.adr[i];S.adi=i;
+  $('<h1>แก้ข้อมูลคนขับ</h1><label for="dn">ชื่อ</label><input id="dn" value="'+esc(d.name)+'"><label for="dp">ทะเบียน (คั่นด้วย , หรือขึ้นบรรทัดใหม่)</label><input id="dp" value="'+esc(d.plates)+'"><label for="ds">สถานะ</label><select id="ds" style="font-size:22px;min-height:56px;width:100%"><option value="ใช้">ใช้</option><option value="ปิด">ปิด</option><option value="แอดมิน">แอดมิน</option></select><div id="der"></div><button onclick="adminDriverSave()">บันทึก</button><button class="alt" onclick="adminDrivers()">กลับ</button>');
+  var s=document.getElementById('ds');s.value=d.status||'ใช้';
+}
+function adminDriverSave(){
+  var d=S.adr[S.adi];
+  call({op:'adminSaveDriver',userId:d.userId,name:document.getElementById('dn').value,plates:document.getElementById('dp').value,status:document.getElementById('ds').value},function(){adminDrivers()},function(r){document.getElementById('der').innerHTML=adminErr(r)});
 }
 start();
 </script></body></html>
