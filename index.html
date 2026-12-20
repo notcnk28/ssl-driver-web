@@ -211,7 +211,7 @@ function reportView(a,b,d){
 // ---- เมนูแอดมิน (แสดงเฉพาะ role=admin; สิทธิ์จริงตรวจที่เซิร์ฟเวอร์ทุกคำสั่ง)
 var AF=[[5,'ชื่อบริษัท','t'],[13,'ทะเบียนรถ','t'],[23,'ประเภทคนขับ (บริษัท/รถร่วม)','t'],[21,'สถานะงาน','t'],[11,'น้ำหนักต้นทาง (ตัน)','n'],[12,'น้ำหนักปลายทาง (ตัน)','n'],[16,'ราคาต่อหน่วย','n'],[19,'ราคาสุทธิ','n'],[17,'ค่าขึ้น-ลง (ลูกค้า)','n'],[18,'ค่าค้างคืน (ลูกค้า)','n'],[36,'ค่าขึ้น (คนขับ)','n'],[37,'ค่าลง (คนขับ)','n'],[38,'ทางด่วน','n'],[39,'ซ่อมรถ/อื่นๆ','n'],[42,'ค่าเที่ยว (แอดมินกำหนด)','n'],[43,'ค่าค้างคืน (แอดมินกำหนด)','n'],[20,'หมายเหตุ','t']];
 function adminHome(){
-  $('<h1>เมนูแอดมิน</h1><button onclick="adminJobs()">ค้นหา / แก้งาน</button><button onclick="adminDrivers()">จัดการคนขับ</button><button class="alt" onclick="home()">กลับ</button>');
+  $('<h1>เมนูแอดมิน</h1><button onclick="adminJobs()">ค้นหา / แก้งาน</button><button onclick="adminDrivers()">จัดการคนขับ</button><button onclick="arPick()">รายงานค่าเที่ยว (แอดมิน)</button><button class="alt" onclick="home()">กลับ</button>');
 }
 function adminErr(r){return '<div class="msg">'+esc(r&&r.message||'ระบบขัดข้อง')+'</div>'}
 function adminRow(j){
@@ -233,7 +233,7 @@ function adminOpen(id){
     S.aj=d;S.ajId=d.job.jobId;
     var h='<h1>'+esc(d.job.jobId)+'</h1><div class="card"><div>'+esc(d.job.loadDate)+' → '+esc(d.job.unloadDate)+'</div><div>ค่าเที่ยวมาตรฐานของประเภทรถนี้: <b>'+(d.defaultTripFee==null?'ไม่ทราบ':esc(d.defaultTripFee))+'</b> (ช่องค่าเที่ยวว่าง = ใช้ค่ามาตรฐาน)</div></div>';
     AF.forEach(function(f){var v=d.cells[f[0]];h+='<label for="ae'+f[0]+'">'+f[1]+'</label><input id="ae'+f[0]+'" value="'+esc(v==null?'':v)+'" '+(f[2]==='n'?'inputmode="decimal"':'')+'>'});
-    $(h+'<div id="aer"></div><button onclick="adminReview()">ตรวจสอบก่อนบันทึก</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+    $(h+'<div id="aer"></div><button onclick="adminReview()">ตรวจสอบก่อนบันทึก</button>'+(d.job.submittedAt?'<div class="warn">คนขับส่งข้อมูลแล้วเมื่อ '+esc(d.job.submittedAt)+'</div><button class="alt" onclick="adminUnlockAsk()">ปลดล็อกงานนี้</button>':'')+'<button class="alt" onclick="adminJobs()">กลับ</button>');
   },function(r){$(adminErr(r)+'<button onclick="adminJobs()">กลับ</button>')});
 }
 function adminReview(){
@@ -281,6 +281,112 @@ function adminDriver(i){
 function adminDriverSave(){
   var d=S.adr[S.adi];
   call({op:'adminSaveDriver',userId:d.userId,name:document.getElementById('dn').value,plates:document.getElementById('dp').value,status:document.getElementById('ds').value},function(){adminDrivers()},function(r){document.getElementById('der').innerHTML=adminErr(r)});
+}
+// ---- รายงานค่าเที่ยว (แอดมิน) + ปลดล็อกงาน (งาน 4.2–4.6) ----
+var AR_HEAD=['วันที่','นน.','ต้นทาง','ปลายทาง','ค่าจ้าง/หน่วย','รวมค่าจ้าง','ค่าค้าง','สุทธิ','ค่าขนส่ง/หน่วย','ค่าลงของ/ค้างคืน','รวมค่าขนส่ง','ค่าน้ำมัน','จำนวนลิตร','ค่าขึ้น','ค่าลงของ','ค่าทางด่วน','ค่าซ่อมรถ/ปะยาง','กำไรเบื้องต้น'];
+function wfmt(v){return v==null?'':(Math.round(v*100)/100).toFixed(2)}
+function arPick(){
+  loading();
+  call({op:'adminDrivers'},function(list){
+    S.adr=list;var t=new Date(),f=new Date(t.getFullYear(),t.getMonth(),1);
+    var opts=list.filter(function(d){return d.plates}).map(function(d){return '<option value="'+esc(d.userId)+'">'+esc(d.name||'(ไม่มีชื่อ)')+' · '+esc(d.plates)+'</option>'}).join('');
+    $('<h1>รายงานค่าเที่ยว (แอดมิน)</h1><label for="arU">คนขับ</label><select id="arU" style="font-size:22px;min-height:56px;width:100%">'+opts+'</select><label for="arF">วันเริ่ม</label><input type="date" id="arF" value="'+iso(f)+'"><label for="arT">วันสิ้นสุด</label><input type="date" id="arT" value="'+iso(t)+'"><div id="arE" class="errmsg"></div><button onclick="arRun()">ดูรายงาน</button><button class="alt" onclick="adminHome()">กลับ</button>');
+  },function(r){$(adminErr(r)+'<button onclick="adminHome()">กลับ</button>')});
+}
+function arRun(){
+  var u=document.getElementById('arU').value,a=document.getElementById('arF').value,b=document.getElementById('arT').value;
+  if(!u||!a||!b){document.getElementById('arE').textContent='กรุณาเลือกคนขับและวันที่';return}
+  arLoad(u,a,b);
+}
+function arLoad(u,a,b){
+  loading();
+  call({op:'adminReport',userId:u,fromKey:a,toKey:b},function(d){arView(u,a,b,d)},function(r){$(adminErr(r)+'<button onclick="arPick()">กลับ</button>')});
+}
+function arSnap(){var e=S.ar.ex;return JSON.stringify({s:arNum(e.salary),d:e.deductions.filter(function(x){return String(x.item).trim()!==''||String(x.amount).trim()!==''}).map(function(x){return [String(x.item).trim(),arNum(x.amount)]})})}
+function arView(u,a,b,d){
+  S.ar={u:u,a:a,b:b,rep:d,ex:{salary:d.summary.salary||0,deductions:d.summary.deductions.map(function(x){return {item:x.item,amount:x.amount}})}};
+  S.ar.saved=arSnap();S.pdfBusy=false;S.pdfUrl='';S.range=[a,b];
+  var dr=(S.adr||[]).filter(function(x){return x.userId===u})[0],t=d.totals,s=d.summary;
+  var h='<h1>รายงานค่าเที่ยว (แอดมิน)</h1><div class="card">'+esc(dr?dr.name:'')+' · '+esc(dr?dr.plates:'')+'<br>'+dm(a)+' – '+dm(b)+'</div>';
+  h+='<div class="tw"><table><thead><tr>'+AR_HEAD.map(function(x,i){return '<th'+(i===2||i===3?' class="t"':'')+'>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>';
+  d.rows.forEach(function(r){
+    var neg=function(v){return v!=null&&v<0?' style="color:#c00"':''};
+    if(r.kind==='fuel'){h+='<tr'+(r.dupWarn?' class="dup"':'')+'><td class="t">'+esc(r.date)+'</td><td></td><td class="t">เติมน้ำมัน'+(r.dupWarn?' ⚠':'')+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>'+n2(r.fuel)+'</td><td>'+n2(r.liters)+'</td><td></td><td></td><td></td><td></td><td'+neg(r.profit)+'>'+n2(r.profit)+'</td></tr>';return}
+    h+='<tr'+(r.submitted?'':' class="pend"')+'><td class="t">'+esc(r.date)+'</td><td>'+wfmt(r.weight)+(r.weightWarn?' ⚠':'')+'</td><td class="t">'+esc(r.origin)+'</td><td class="t">'+esc(r.dest)+'</td><td>'+esc(r.rateText)+'</td><td>'+(r.feeUnknown?'⚠':n2(r.tripFee))+'</td><td>'+n2(r.overnightDriver)+'</td><td>'+n2(r.net)+'</td><td>'+n2(r.unitPrice)+'</td><td>'+n2(r.custExtra)+'</td><td>'+n2(r.total)+'</td><td>'+n2(r.fuel)+'</td><td>'+n2(r.liters)+'</td><td>'+n2(r.liftUp)+'</td><td>'+n2(r.liftDown)+'</td><td>'+n2(r.toll)+'</td><td>'+n2(r.repair)+'</td><td'+neg(r.profit)+'>'+n2(r.profit)+'</td></tr>';
+  });
+  h+='<tr class="tot"><td class="t" colspan="5">รวม</td><td>'+n2(t.tripFee)+'</td><td>'+n2(t.overnightDriver)+'</td><td>'+n2(t.net)+'</td><td></td><td></td><td>'+n2(t.total)+'</td><td>'+n2(t.fuel)+'</td><td>'+n2(t.liters)+'</td><td>'+n2(t.liftUp)+'</td><td>'+n2(t.liftDown)+'</td><td>'+n2(t.toll)+'</td><td>'+n2(t.repair)+'</td><td>'+n2(t.profit)+'</td></tr></tbody></table></div>';
+  h+='<div class="boxes"><div class="box">น้ำมันบัตรนก<b>'+n2(s.fuelCardTotal)+'</b></div><div class="box">รวมค่าใช้จ่าย<b>'+n2(s.expenseTotal)+'</b></div></div>';
+  if(d.notes&&d.notes.dupCount>0)h+='<div class="warn">มีการเติมน้ำมันที่อาจบันทึกซ้ำ '+d.notes.dupCount+' รายการ กรุณาตรวจ</div>';
+  if(d.notes&&d.notes.unknownTypeJobIds&&d.notes.unknownTypeJobIds.length)h+='<div class="warn">ไม่ทราบประเภทรถ จึงยังไม่คิดค่าเที่ยว: '+esc(d.notes.unknownTypeJobIds.join(', '))+'</div>';
+  $(h+'<div id="arEx"></div><div id="arM"></div><button id="arSv" onclick="arSave()">บันทึกยอดท้ายรายงาน</button><button id="pb" onclick="arPdf()">ส่ง PDF เข้า LINE</button><div id="pdfst"></div><button class="alt" onclick="arPick()">เลือกใหม่</button><button class="alt" onclick="adminHome()">กลับ</button>');
+  arEx();
+}
+function arEx(){
+  var e=S.ar.ex,s=S.ar.rep.summary,h='<div class="card"><div class="ro"><span>ค่าเที่ยว</span><b>'+n2(s.tripTotal)+'</b></div><label for="arSal">เงินเดือน (บาท)</label><input id="arSal" inputmode="decimal" value="'+esc(e.salary||'')+'" oninput="arCalc()"><div class="ro"><span>รวม</span><b id="arTot"></b></div><label>รายการหัก</label>';
+  e.deductions.forEach(function(x,i){h+='<div class="row"><input id="arDi'+i+'" placeholder="รายการ" value="'+esc(x.item)+'" oninput="arCalc()"><input id="arDa'+i+'" placeholder="บาท" inputmode="decimal" value="'+esc(x.amount||'')+'" oninput="arCalc()" style="max-width:150px"><button class="alt" style="width:64px" onclick="arDel('+i+')">ลบ</button></div>'});
+  h+='<button class="alt" onclick="arAdd()">+ เพิ่มรายการหัก</button><div class="ro"><span><b>คงเหลือ</b></span><b id="arRem"></b></div></div>';
+  document.getElementById('arEx').innerHTML=h;arCalc();
+}
+function arNum(x){var n=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(n)?0:n}
+function arCollect(){
+  var ex=S.ar.ex,sal=document.getElementById('arSal');if(!sal)return;
+  ex.salary=sal.value.trim();
+  ex.deductions=ex.deductions.map(function(x,i){var a=document.getElementById('arDi'+i),b=document.getElementById('arDa'+i);return {item:a?a.value:x.item,amount:b?b.value:x.amount}});
+}
+function arCalc(){
+  arCollect();var ex=S.ar.ex,s=S.ar.rep.summary,sal=arNum(ex.salary),ded=0;
+  ex.deductions.forEach(function(x){ded+=arNum(x.amount)});
+  var tot=Math.round((s.tripTotal+sal)*100)/100,rem=Math.round((tot-ded)*100)/100;
+  document.getElementById('arTot').textContent=n2(tot);document.getElementById('arRem').textContent=n2(rem);
+}
+function arAdd(){arCollect();if(S.ar.ex.deductions.length>=20){document.getElementById('arM').innerHTML='<div class="warn">เพิ่มได้สูงสุด 20 รายการ</div>';return}S.ar.ex.deductions.push({item:'',amount:''});arEx()}
+function arDel(i){arCollect();S.ar.ex.deductions.splice(i,1);arEx()}
+// รายการที่ว่างทั้งชื่อและจำนวนถือว่าไม่ใช้ ส่วนที่เหลือให้เซิร์ฟเวอร์ตรวจ (ชื่อห้ามว่าง จำนวน > 0)
+function arPayload(){arCollect();var ex=S.ar.ex;return {salary:ex.salary,deductions:ex.deductions.filter(function(x){return String(x.item).trim()!==''||String(x.amount).trim()!==''})}}
+function arSave(after){
+  var p=arPayload(),b=document.getElementById('arSv');if(b)b.disabled=true;
+  call({op:'adminSaveExtras',userId:S.ar.u,fromKey:S.ar.a,toKey:S.ar.b,salary:p.salary,deductions:p.deductions},function(d){
+    S.ar.ex={salary:d.salary,deductions:d.deductions};S.ar.saved=arSnap();
+    if(b)b.disabled=false;arEx();
+    if(typeof after==='function')return after();
+    document.getElementById('arM').innerHTML='<div class="warn">บันทึกยอดท้ายรายงานแล้ว ✓</div>';
+  },function(r){
+    if(b)b.disabled=false;var m=r&&r.code==='INVALID'?'กรุณาตรวจเงินเดือนและรายการหัก: ชื่อรายการห้ามว่าง จำนวนต้องมากกว่า 0 (สูงสุด 20 รายการ)':(r&&r.message||'ระบบขัดข้อง');
+    document.getElementById('arM').innerHTML='<div class="msg">'+esc(m)+'</div>';
+  });
+}
+function arPdf(){
+  if(S.pdfBusy)return;arCollect();
+  var dirty=arSnap()!==S.ar.saved;
+  if(dirty){document.getElementById('arM').innerHTML='<div class="warn">ยอดท้ายรายงานที่แก้ยังไม่ได้บันทึก PDF จะใช้ยอดที่บันทึกไว้ในระบบ<button onclick="arSave(arSendPdf)">บันทึกยอดท้ายรายงานก่อนสร้าง PDF</button></div>';return}
+  arSendPdf();
+}
+function arSendPdf(){
+  if(S.pdfBusy)return;S.pdfBusy=true;
+  var b=document.getElementById('pb');if(b)b.disabled=true;
+  log('pdf-admin-tap');
+  setSt('<div class="warn">กำลังสร้างไฟล์… ประมาณ '+PDF_EST+' วินาที</div>');
+  call({op:'adminReportPdf',userId:S.ar.u,fromKey:S.ar.a,toKey:S.ar.b},function(d){
+    S.pdfUrl=d.url;
+    if(d.pushed){log('pdf-admin-ok:pushed');return pdfDone('<div class="warn">ส่งเข้าแชต LINE แล้ว ✓<br>ปิดหน้านี้แล้วดูในแชต SSL บันทึกน้ำมัน</div>'+fileBtn('เปิดไฟล์ PDF','line'),false)}
+    log('pdf-admin-ok:nopush:'+(d.pushError||'?'));
+    pdfDone('<div class="warn">ส่งเข้าแชตไม่ได้ เปิดไฟล์จากปุ่มนี้แทน</div>'+fileBtn('เปิดไฟล์ PDF','line'),false);
+  },function(r){
+    if(r&&r.code==='WAIT'){log('pdf-admin-wait');return pdfDone('<div class="warn">'+esc(r.message)+'</div>',true)}
+    var m=r&&r.message||'ระบบขัดข้อง ลองใหม่อีกครั้ง';
+    log('pdf-admin-error:'+m);pdfDone('<div class="msg">'+esc(m)+'</div>',true);
+  },false,function(e){
+    log('pdf-admin-error:'+(e&&e.name||'net'));pdfDone('<div class="msg">ระบบขัดข้อง ลองใหม่อีกครั้ง</div>',true);
+  });
+}
+function adminUnlockAsk(){
+  $('<h1>ปลดล็อกงาน</h1><div class="card">'+esc(S.ajId)+'<br>คนขับจะเห็นงานนี้เป็น "ยังไม่ส่ง" และส่งข้อมูลใหม่ได้ ค่าที่เคยส่งจะถูกล้าง (ประวัติเก็บไว้ในชีต)</div><button id="aun" onclick="adminUnlock()">ยืนยันปลดล็อก</button><button class="alt" onclick="adminOpen(\''+esc(S.ajId)+'\')">ยกเลิก</button>');
+}
+function adminUnlock(){
+  var b=document.getElementById('aun');b.disabled=true;
+  call({op:'adminUnlockJob',jobId:S.ajId},function(d){
+    $('<h1>'+(d.unlocked?'ปลดล็อกแล้ว':'งานนี้ยังไม่ได้ส่ง')+'</h1><button onclick="adminOpen(\''+esc(S.ajId)+'\')">เปิดงานนี้อีกครั้ง</button><button class="alt" onclick="adminJobs()">กลับ</button>');
+  },function(r){b.disabled=false;$(adminErr(r)+'<button onclick="adminOpen(\''+esc(S.ajId)+'\')">กลับ</button>')});
 }
 start();
 </script></body></html>
