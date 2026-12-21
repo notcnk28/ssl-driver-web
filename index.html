@@ -172,7 +172,7 @@ function fileBtn(label,cls){
 }
 function openFile(){try{liff.openWindow({url:S.pdfUrl,external:false})}catch(e){window.open(S.pdfUrl,'_blank')}}
 function pdfDone(msg,again){
-  S.pdfBusy=false;var b=document.getElementById('pb');if(b&&again)b.disabled=false;
+  S.pdfBusy=false;['pb','sb'].forEach(function(i){var b=document.getElementById(i);if(b&&again)b.disabled=false});
   setSt(msg);
 }
 function sendPdf(){
@@ -318,7 +318,7 @@ function arView(u,a,b,d){
   h+='<div class="boxes"><div class="box">น้ำมันบัตรนก<b>'+n2(s.fuelCardTotal)+'</b></div><div class="box">รวมค่าใช้จ่าย<b>'+n2(s.expenseTotal)+'</b></div></div>';
   if(d.notes&&d.notes.dupCount>0)h+='<div class="warn">มีการเติมน้ำมันที่อาจบันทึกซ้ำ '+d.notes.dupCount+' รายการ กรุณาตรวจ</div>';
   if(d.notes&&d.notes.unknownTypeJobIds&&d.notes.unknownTypeJobIds.length)h+='<div class="warn">ไม่ทราบประเภทรถ จึงยังไม่คิดค่าเที่ยว: '+esc(d.notes.unknownTypeJobIds.join(', '))+'</div>';
-  $(h+'<div id="arEx"></div><div id="arM"></div><button id="arSv" onclick="arSave()">บันทึกยอดท้ายรายงาน</button><button id="pb" onclick="arPdf()">ส่ง PDF เข้า LINE</button><div id="pdfst"></div><button class="alt" onclick="arPick()">เลือกใหม่</button><button class="alt" onclick="adminHome()">กลับ</button>');
+  $(h+'<div id="arEx"></div><div id="arM"></div><button id="arSv" onclick="arSave()">บันทึกยอดท้ายรายงาน</button><button id="pb" onclick="arPdf()">ส่ง PDF เข้า LINE</button><button id="sb" class="alt" onclick="arSheet()">ส่ง Google Sheets เข้า LINE (แก้ต่อได้)</button><div id="pdfst"></div><button class="alt" onclick="arPick()">เลือกใหม่</button><button class="alt" onclick="adminHome()">กลับ</button>');
   arEx();
 }
 function arEx(){
@@ -363,7 +363,7 @@ function arPdf(){
 }
 function arSendPdf(){
   if(S.pdfBusy)return;S.pdfBusy=true;
-  var b=document.getElementById('pb');if(b)b.disabled=true;
+  ['pb','sb'].forEach(function(i){var b=document.getElementById(i);if(b)b.disabled=true});
   log('pdf-admin-tap');
   setSt('<div class="warn">กำลังสร้างไฟล์… ประมาณ '+PDF_EST+' วินาที</div>');
   call({op:'adminReportPdf',userId:S.ar.u,fromKey:S.ar.a,toKey:S.ar.b},function(d){
@@ -377,6 +377,30 @@ function arSendPdf(){
     log('pdf-admin-error:'+m);pdfDone('<div class="msg">'+esc(m)+'</div>',true);
   },false,function(e){
     log('pdf-admin-error:'+(e&&e.name||'net'));pdfDone('<div class="msg">ระบบขัดข้อง ลองใหม่อีกครั้ง</div>',true);
+  });
+}
+function arSheet(){
+  if(S.pdfBusy)return;arCollect();
+  var dirty=arSnap()!==S.ar.saved;
+  if(dirty){document.getElementById('arM').innerHTML='<div class="warn">ยอดท้ายรายงานที่แก้ยังไม่ได้บันทึก ไฟล์จะใช้ยอดที่บันทึกไว้ในระบบ<button onclick="arSave(arSendSheet)">บันทึกก่อนแล้วสร้างไฟล์</button></div>';return}
+  arSendSheet();
+}
+function arSendSheet(){
+  if(S.pdfBusy)return;S.pdfBusy=true;
+  ['pb','sb'].forEach(function(i){var b=document.getElementById(i);if(b)b.disabled=true});
+  log('sheet-admin-tap');
+  setSt('<div class="warn">กำลังสร้างไฟล์ Google Sheets… ประมาณ '+PDF_EST+' วินาที</div>');
+  call({op:'adminReportSheet',userId:S.ar.u,fromKey:S.ar.a,toKey:S.ar.b},function(d){
+    S.pdfUrl=d.url;
+    if(d.pushed){log('sheet-admin-ok:pushed');return pdfDone('<div class="warn">ส่งเข้าแชต LINE แล้ว ✓<br>ปิดหน้านี้แล้วดูในแชต SSL บันทึกน้ำมัน</div>'+fileBtn('เปิด Google Sheets','line'),false)}
+    log('sheet-admin-ok:nopush:'+(d.pushError||'?'));
+    pdfDone('<div class="warn">ส่งเข้าแชตไม่ได้ เปิดไฟล์จากปุ่มนี้แทน</div>'+fileBtn('เปิด Google Sheets','line'),false);
+  },function(r){
+    if(r&&r.code==='WAIT'){log('sheet-admin-wait');return pdfDone('<div class="warn">'+esc(r.message)+'</div>',true)}
+    var m=r&&r.message||'ระบบขัดข้อง ลองใหม่อีกครั้ง';
+    log('sheet-admin-error:'+m);pdfDone('<div class="msg">'+esc(m)+'</div>',true);
+  },false,function(e){
+    log('sheet-admin-error:'+(e&&e.name||'net'));pdfDone('<div class="msg">ระบบขัดข้อง ลองใหม่อีกครั้ง</div>',true);
   });
 }
 function adminUnlockAsk(){
