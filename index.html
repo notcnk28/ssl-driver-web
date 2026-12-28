@@ -34,7 +34,8 @@ label{display:block;font-weight:500;margin-top:12px}
 th,td{border:1px solid #bbc;padding:6px 8px;text-align:right;white-space:nowrap}td.t,th.t{text-align:left}
 th{background:var(--navy);color:#fff;position:sticky;top:0}
 tr.pend td{opacity:.5}tr.dup td{background:#fff3b0}tr.tot td{font-weight:600;background:var(--grey)}
-</style></head><body>
+</style><style>.wtag{display:inline-block;margin-top:4px;padding:2px 12px;border-radius:14px;font-size:18px;font-weight:500}.wok{background:#d9f5e3;color:#0a6b2f}.wno{background:#fde0e0;color:#b00020}.wpart{background:#fff0c9;color:#8a5a00}</style>
+</head><body>
 <header><span>SSL SERVICE 2017</span></header>
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <main id="app"><h1>กำลังโหลด…</h1></main>
@@ -214,8 +215,14 @@ function adminHome(){
   $('<h1>เมนูแอดมิน</h1><button onclick="adminJobs()">ค้นหา / แก้งาน</button><button onclick="adminDrivers()">จัดการคนขับ</button><button onclick="arPick()">รายงานค่าเที่ยว (แอดมิน)</button><button class="alt" onclick="home()">กลับ</button>');
 }
 function adminErr(r){return '<div class="msg">'+esc(r&&r.message||'ระบบขัดข้อง')+'</div>'}
+function wTag(j){
+  var o=j.wOrigin!=null,d=j.wDest!=null;
+  if(o&&d)return '<span class="wtag wok">กรอกน้ำหนักแล้ว (ต้นทาง '+esc(j.wOrigin)+' / ปลายทาง '+esc(j.wDest)+')</span>';
+  if(!o&&!d)return '<span class="wtag wno">ยังไม่กรอกน้ำหนัก</span>';
+  return '<span class="wtag wpart">กรอกไม่ครบ: ยังไม่มี'+(o?'น้ำหนักปลายทาง':'น้ำหนักต้นทาง')+'</span>';
+}
 function adminRow(j){
-  return '<div class="card" onclick="adminOpen(\''+esc(j.jobId).replace(/\'/g,'')+'\')"><div class="id">'+esc(j.jobId)+'</div><div>'+esc(j.loadDate)+' · '+esc(j.customer)+'</div><div>'+esc(j.plate)+' → '+esc(j.dest)+'</div><div>ราคาสุทธิ '+(j.netPrice==null?'-':esc(j.netPrice))+'</div></div>';
+  return '<div class="card" onclick="adminOpen(\''+esc(j.jobId).replace(/\'/g,'')+'\')"><div class="id">'+esc(j.jobId)+'</div><div>'+esc(j.loadDate)+' · '+esc(j.customer)+'</div><div>'+esc(j.plate)+' → '+esc(j.dest)+'</div><div>ราคาสุทธิ '+(j.netPrice==null?'-':esc(j.netPrice))+'</div>'+wTag(j)+'</div>';
 }
 function adminJobs(){
   var t=new Date(),p=function(n){return (n<10?'0':'')+n},k=t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate());
